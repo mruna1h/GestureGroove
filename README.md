@@ -6,10 +6,10 @@ Control Spotify playback hands-free using webcam hand gestures detected by **Med
 
 | Gesture | Type | Spotify Action |
 | :--- | :--- | :--- |
-| **Open Palm** (`open_palm`) | Static ML class | Play / Pause |
-| **Thumbs Up** (`thumbs_up`) | Static ML class | Like Currently Playing Track (`PUT /me/library`) |
-| **Two Fingers** (`two_fingers`) | Static ML class | Next Track |
-| **Swipe Left** (`swipe_left`) | Motion (wrist displacement) | Previous Track |
-| **Pinch** (`pinch`) | Static ML class | Mute / Unmute (where device supports volume) |
-| **Neutral** (`neutral`) | Static ML class | Idle / Reset trigger lock |
+| **Open Palm**  | Static ML class | Play / Pause |
+| **Thumbs Up**| Static ML class | Like Currently Playing Track  |
+| **Two Fingers**| Static ML class | Next Track |
+| **Swipe Left** | Motion  | Previous Track |
+| **Pinch** | Static ML class | Mute / Unmute |
+| **Neutral**  | Static ML class | Idle / Reset trigger lock |
 
