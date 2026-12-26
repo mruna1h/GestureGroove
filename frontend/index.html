@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GestureGroove — AI Gesture-Controlled Spotify</title>
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"></path>
+            <circle cx="6" cy="18" r="3"></circle>
+            <circle cx="18" cy="16" r="3"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1>GestureGroove</h1>
+          <p class="subtitle">MediaPipe Hand Landmarks + Custom ML Spotify Controller</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="modelBadge" class="pill pill-muted">Model: Loading...</span>
+        <span id="spotifyStatusPill" class="pill pill-warn">
+          <img id="userAvatar" class="user-avatar hidden" alt="" />
+          <span id="spotifyStatusDot" class="dot"></span>
+          <span id="spotifyStatusText">Spotify Disconnected</span>
+        </span>
+        <a id="connectSpotifyBtn" href="/login?show_dialog=true" class="btn btn-primary">Connect Spotify</a>
+        <a id="switchAccountBtn" href="/login?show_dialog=true" class="btn btn-ghost hidden">Switch Account</a>
+        <button id="disconnectSpotifyBtn" type="button" class="btn btn-ghost hidden">Disconnect</button>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost">API Docs</a>
+      </div>
+    </header>
+
+    <div id="alertBanner" class="alert-banner hidden" role="alert">
+      <span id="alertBannerText"></span>
+      <button id="dismissAlertBtn" type="button" class="icon-close" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <main class="workspace">
+      <section class="column-primary">
+        <div class="card camera-card">
+          <div class="card-header">
+            <div>
+              <h2>Live Vision Feed</h2>
+              <span id="cameraMeta" class="muted-small">Camera idle — click Start Camera to begin</span>
+            </div>
+            <div class="camera-controls">
+              <button id="toggleCameraBtn" type="button" class="btn btn-primary">Start Camera</button>
+            </div>
+          </div>
+
+          <div class="video-stage">
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            <canvas id="overlayCanvas"></canvas>
+
+            <div id="cameraPlaceholder" class="video-placeholder">
+              <div class="placeholder-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M23 7l-7 5 7 5V7z"></path>
+                  <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+                </svg>
+              </div>
+              <p class="placeholder-title">Webcam is off</p>
+              <p class="placeholder-sub">Start the camera to detect 21 hand landmarks in real time via MediaPipe.</p>
+            </div>
+
+            <div class="hud-top-left">
+              <span id="handBadge" class="hud-pill hud-idle">No Hand</span>
+              <span id="latencyBadge" class="hud-pill hud-dark">-- ms</span>
+            </div>
+
+            <div id="actionToast" class="action-toast hidden">
+              <span id="actionToastIcon"></span>
+              <span id="actionToastText"></span>
+            </div>
+          </div>
+
+          <div class="camera-toolbar">
+            <label class="switch-control">
+              <input id="controlEnabledToggle" type="checkbox" checked />
+              <span class="switch-slider"></span>
+              <span class="switch-label">
+                <strong>Spotify Control</strong>
+                <small id="controlModeHint">Gestures trigger live playback</small>
+              </span>
+            </label>
+
+            <label class="switch-control">
+              <input id="landmarksToggle" type="checkbox" checked />
+              <span class="switch-slider"></span>
+              <span class="switch-label">
+                <strong>Show Landmarks</strong>
+                <small>21 MediaPipe keypoints</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card prediction-card">
+          <div class="prediction-top">
+            <div>
+              <span class="eyebrow">Recognized Gesture</span>
+              <div class="gesture-readout">
+                <span id="gestureIcon" class="gesture-emoji">🖐️</span>
+                <div>
+                  <div id="gestureName" class="gesture-title">Waiting for hand...</div>
+                  <div id="gestureActionLabel" class="muted-small">Show a gesture to control Spotify</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="metric-block">
+              <div class="metric-row">
+                <span class="muted-small">Confidence</span>
+                <strong id="confidenceValue">0%</strong>
+              </div>
+              <div class="meter-track">
+                <div id="confidenceFill" class="meter-fill" style="width: 0%"></div>
+                <div class="threshold-mark" title="80% confidence threshold"></div>
+              </div>
+
+              <div class="metric-row" style="margin-top: 10px;">
+                <span class="muted-small">Cooldown</span>
+                <strong id="cooldownValue">Ready</strong>
+              </div>
+              <div class="meter-track meter-thin">
+                <div id="cooldownFill" class="meter-fill meter-cooldown" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="prob-section">
+            <div class="prob-header">
+              <span class="eyebrow">Classifier Probabilities (POST /predict)</span>
+              <span id="smoothingStatus" class="muted-small">Buffer: 0/7</span>
+            </div>
+            <div id="probabilityBars" class="prob-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="column-secondary">
+        <div class="card player-card">
+          <div class="card-header">
+            <h2>Now Playing</h2>
+            <button id="refreshTrackBtn" type="button" class="btn btn-xs btn-ghost" title="Refresh Spotify state">Refresh</button>
+          </div>
+
+          <div id="playerNotice" class="player-notice hidden"></div>
+
+          <div class="track-layout">
+            <div class="album-art-wrap">
+              <img id="albumArt" class="album-art hidden" alt="Album cover" />
+              <div id="albumPlaceholder" class="album-placeholder" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <circle cx="12" cy="12" r="2.5"></circle>
+                </svg>
+              </div>
+            </div>
+
+            <div class="track-info">
+              <div class="track-state-row">
+                <span id="playStateBadge" class="mini-badge">Idle</span>
+                <span id="deviceNameLabel" class="muted-small truncate">No active device</span>
+              </div>
+              <a id="trackTitle" class="track-title" href="#" target="_blank" rel="noopener">Nothing Playing</a>
+              <div id="trackArtists" class="track-artists">Connect Spotify and open a player to start</div>
+              <div id="trackAlbum" class="track-album muted-small"></div>
+            </div>
+          </div>
+
+          <div class="progress-wrap">
+            <span id="progressElapsed" class="time-code">0:00</span>
+            <div class="progress-bar">
+              <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <span id="progressDuration" class="time-code">0:00</span>
+          </div>
+
+          <div class="playback-controls">
+            <button type="button" class="ctrl-btn" data-gesture="swipe_left" title="Previous Track (Swipe Left)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+            </button>
+            <button type="button" class="ctrl-btn ctrl-primary" data-gesture="open_palm" title="Play / Pause (Open Palm)">
+              <svg id="playPauseIcon" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button type="button" class="ctrl-btn" data-gesture="two_fingers" title="Next Track (Two Fingers)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+            </button>
+            <button type="button" class="ctrl-btn" data-gesture="thumbs_up" title="Like Song (Thumbs Up)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </button>
+            <button type="button" class="ctrl-btn" data-gesture="pinch" title="Mute / Unmute (Pinch)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+            </button>
+          </div>
+
+          <div class="device-row">
+            <label for="deviceSelect" class="muted-small">Device:</label>
+            <select id="deviceSelect" class="device-select" disabled>
+              <option value="">No Spotify devices detected</option>
+            </select>
+          </div>
+
+          <div id="volumeFooter" class="volume-footer muted-small">Volume: --</div>
+        </div>
+
+        <div class="card guide-card">
+          <div class="card-header">
+            <h2>Gesture Controls</h2>
+            <span class="muted-small">Hold steady or swipe</span>
+          </div>
+          <div id="gestureGuideList" class="guide-grid">
+            <div class="guide-item" data-guide="open_palm">
+              <span class="guide-emoji">✋</span>
+              <div><strong>Open Palm</strong><small>Play / Pause</small></div>
+            </div>
+            <div class="guide-item" data-guide="thumbs_up">
+              <span class="guide-emoji">👍</span>
+              <div><strong>Thumbs Up</strong><small>Like Song</small></div>
+            </div>
+            <div class="guide-item" data-guide="two_fingers">
+              <span class="guide-emoji">✌️</span>
+              <div><strong>Two Fingers</strong><small>Next Track</small></div>
+            </div>
+            <div class="guide-item" data-guide="swipe_left">
+              <span class="guide-emoji">👈</span>
+              <div><strong>Swipe Left</strong><small>Previous Track</small></div>
+            </div>
+            <div class="guide-item" data-guide="pinch">
+              <span class="guide-emoji">🤏</span>
+              <div><strong>Pinch</strong><small>Mute / Unmute</small></div>
+            </div>
+            <div class="guide-item" data-guide="neutral">
+              <span class="guide-emoji">✊</span>
+              <div><strong>Neutral</strong><small>Reset / Idle</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card log-card">
+          <div class="card-header">
+            <h2>Activity Log</h2>
+            <button id="clearLogBtn" type="button" class="btn btn-xs btn-ghost">Clear</button>
+          </div>
+          <ul id="activityLog" class="activity-log">
+            <li class="log-entry log-info">
+              <span class="log-time">--:--:--</span>
+              <span>Ready. Connect Spotify and start your webcam.</span>
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <canvas id="captureCanvas" width="320" height="240" class="hidden"></canvas>
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>
